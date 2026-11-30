@@ -18,6 +18,12 @@ OPENAI_URL = "https://api.openai.com/v1"
 GROQ_URL = "https://api.groq.com/openai/v1"
 MAX_AUDIO = 2_881_024
 MIN_RMS = 0.005
+TRANSCRIPTION_HINTS = {
+    "en": "Incident report vocabulary: flood, children, adults, people affected, injured, immediate danger.",
+    "hi": "आपदा रिपोर्ट के शब्द: बाढ़, बच्चे, वयस्क, प्रभावित लोग, घायल, तत्काल खतरा।",
+    "ne": "विपद् विवरणका शब्दहरू: बाढी, बालबालिका, वयस्क, प्रभावित व्यक्ति, घाइते, तत्काल खतरा।",
+    "te": "ప్రదేశాలు: చెన్నై, హైదరాబాద్, వరంగల్, ఖమ్మం, విజయవాడ. పదాలు: వరదలు, పిల్లలు, పెద్దలు, ప్రభావితులు.",
+}
 # Deliberately allow only recognized language names or ISO 639-1 codes.
 LANGUAGE_NAMES = dict(zip(
     "english hindi tamil telugu bengali marathi kannada malayalam gujarati punjabi urdu odia assamese nepali sanskrit"
@@ -88,8 +94,8 @@ def transcribe(audio, language=None):
         data = {"model": model, "response_format": "verbose_json"}
         if language:
             data["language"] = language
-        if groq_key and language == "te":
-            data["prompt"] = "ప్రదేశాలు: చెన్నై, హైదరాబాద్, వరంగల్, ఖమ్మం, విజయవాడ. పదాలు: వరదలు, పిల్లలు, పెద్దలు, ప్రభావితులు."
+        if groq_key and language in TRANSCRIPTION_HINTS:
+            data["prompt"] = TRANSCRIPTION_HINTS[language]
         try:
             response = httpx.post(
                 f"{base_url}/audio/transcriptions",
@@ -163,8 +169,9 @@ def interpret(pending, state):
           "The last prompt's unknown values are not caller evidence. Preserve commands and intent. "
           "Use status only for a request to check an existing report or its response team. "
           "A statement about how many people are affected or in danger is an account, even if it starts with yes. "
-          "Use the active question to resolve a bare number. For example, for people, "
-          "మొత్తం ఎనిమిది మంది ప్రభావితులయ్యారు means account with people 8. "
+          "Use the active question to resolve a bare number. For the people question, "
+          "'Eight people are affected in total', 'कुल आठ लोग प्रभावित हैं', 'जम्मा आठ जना प्रभावित छन्', "
+          "and 'మొత్తం ఎనిమిది మంది ప్రభావితులయ్యారు' each mean account with people 8. "
           "If the caller clearly gives an exhaustive breakdown, such as five children and three adults affected, "
           "record people 8 and children 5. Keep the total unset for partial or unclear breakdowns. "
           "During an aid scenario check use yes only for explicit confirmation of the whole check, or "

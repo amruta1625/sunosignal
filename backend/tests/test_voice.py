@@ -103,15 +103,22 @@ def test_invalid_structured_evidence_is_rejected(monkeypatch):
         providers.interpret({"text": "flood", "language": "en"}, voice.create("case"))
 
 
-def test_answer_to_active_count_question_is_saved_even_if_labeled_status(run):
+@pytest.mark.parametrize(("language", "answer"), [
+    ("en", "Eight people are affected in total."),
+    ("hi", "कुल आठ लोग प्रभावित हैं।"),
+    ("ne", "जम्मा आठ जना प्रभावित छन्।"),
+    ("te", "మొత్తం ఎనిమిది మంది ప్రభావితులయ్యారు."),
+])
+def test_answer_to_active_count_question_is_saved_even_if_labeled_status(run, language, answer):
     turn, _, _ = run
     first = turn("account", {**COMPLETE, "people": None}).json()["conversation"]
     assert first["question"] == "people"
-    result = turn("status", {"people": 8}, language="te",
-                  original="మొత్తం ఎనిమిది మంది ప్రభావితులయ్యారు").json()
+    result = turn("status", {"people": 8}, language=language, original=answer,
+                  preferred_language=language).json()
     assert result["conversation"]["fields"]["people"] == 8
     assert result["conversation"]["phase"] == "review"
     assert result["conversation"]["messages"][-2]["intent"] == "account"
+    assert result["conversation"]["messages"][-1]["language"] == language
 
 
 def test_danger_asked_before_aid_and_unknown_retained(client, auth, run):
