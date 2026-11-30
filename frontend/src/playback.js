@@ -14,6 +14,9 @@ export function unlockPlayback() {
 export function stopPlayback() {
   request?.abort()
   request = undefined
+  if (window.speechSynthesis?.speaking || window.speechSynthesis?.pending) {
+    window.speechSynthesis.cancel()
+  }
   if (active) {
     try { active.stop() } catch { /* The source may already have ended. */ }
     active.disconnect()
@@ -21,8 +24,24 @@ export function stopPlayback() {
   }
 }
 
-export async function playReply(conversation, index) {
+export async function playReply(conversation, index, browserReply) {
   stopPlayback()
+  if (browserReply) {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      throw new Error('This browser does not support spoken replies.')
+    }
+    const utterance = new SpeechSynthesisUtterance(browserReply.text)
+    utterance.lang = browserReply.language || 'en'
+    utterance.rate = browserReply.speed || 1
+    return new Promise((resolve, reject) => {
+      utterance.onend = resolve
+      utterance.onerror = ({ error }) => {
+        if (error === 'canceled' || error === 'interrupted') resolve()
+        else reject(new Error('The browser could not read the reply aloud.'))
+      }
+      window.speechSynthesis.speak(utterance)
+    })
+  }
   if (!context) throw new Error('This browser cannot play the reply automatically.')
   const current = new AbortController()
   request = current

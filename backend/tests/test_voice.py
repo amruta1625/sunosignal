@@ -17,10 +17,12 @@ COMPLETE = {"category": "flood", "locality": "An unlisted lane", "people": 4, "c
 def run(client, auth, conversation, mocked_voice):
     prepare, calls, queue = mocked_voice
 
-    def turn(intent, facts=None, language="en", original=None, unknown=None, rid=None, fail=None, audio=None):
+    def turn(intent, facts=None, language="en", original=None, unknown=None, rid=None, fail=None,
+             audio=None, preferred_language=None):
         prepare(intent, facts, language, original, unknown, fail=fail)
         endpoint = f"/api/conversations/{conversation}/turns/{rid or uuid4()}"
-        return client.post(endpoint, headers=auth, content=audio or wav())
+        headers = {**auth, "X-Recording-Language": preferred_language} if preferred_language else auth
+        return client.post(endpoint, headers=headers, content=audio or wav())
 
     return turn, calls, queue
 
@@ -46,11 +48,52 @@ def test_wispr_does_not_send_language(monkeypatch):
 
 
 def test_wispr_requires_valid_detection(monkeypatch):
+    monkeypatch.setenv("WISPR_API_KEY", "test-only")
     for missing in (None, "xx", "auto", 7):
         monkeypatch.setattr(providers, "post", lambda *args: httpx.Response(
             200, json={"text": "Test speech", "detected_language": missing}))
         with pytest.raises(HTTPException, match="longer recording"):
             providers.transcribe(wav())
+
+
+@pytest.mark.parametrize(("provider", "base_url", "model"), [
+    ("OPENAI", providers.OPENAI_URL, "whisper-1"),
+    ("GROQ", providers.GROQ_URL, "whisper-large-v3"),
+])
+def test_single_key_enables_voice(monkeypatch, provider, base_url, model):
+    audio = wav()
+
+    def fake(url, *, headers, files, data, timeout):
+        assert url == f"{base_url}/audio/transcriptions"
+        assert headers == {"Authorization": "Bearer test-only"}
+        assert files == {"file": ("report.wav", audio, "audio/wav")}
+        assert data == {"model": model, "response_format": "verbose_json"}
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"text": "வெள்ளம்", "language": "tamil"})
+
+    monkeypatch.delenv("WISPR_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv(f"{provider}_API_KEY", "test-only")
+    monkeypatch.setattr(providers.httpx, "post", fake)
+    assert all(providers.keys()[name] for name in ("recognition", "ai", "speech"))
+    assert providers.keys().get("browser_speech", False) == (provider == "GROQ")
+    assert providers.transcribe(audio) == {"text": "வெள்ளம்", "language": "ta"}
+
+
+def test_low_confidence_groq_transcription_asks_to_repeat(monkeypatch):
+    def fake(url, **kwargs):
+        assert kwargs["data"]["language"] == "ne"
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "text": "unclear", "language": "ne",
+            "segments": [{"avg_logprob": -1.4}, {"avg_logprob": -1.2}],
+        })
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setattr(providers.httpx, "post", fake)
+    with pytest.raises(HTTPException, match="words were unclear") as issue:
+        providers.transcribe(wav(), "ne")
+    assert issue.value.status_code == 422
 
 
 def test_invalid_structured_evidence_is_rejected(monkeypatch):
@@ -70,6 +113,37 @@ def test_danger_asked_before_aid_and_unknown_retained(client, auth, run):
     assert second["phase"] == "aid_offer"
     third = turn("no").json()["conversation"]
     assert third["phase"] == "review" and "Immediate danger: unknown" in third["reply"]["text"]
+
+
+def test_missing_fields_get_questions_and_a_final_clarification(run):
+    turn, _, _ = run
+    first = turn("account", {**COMPLETE, "category": None, "people": None}).json()["conversation"]
+    assert first["question"] == "category"
+    next_turn = turn("unknown").json()["conversation"]
+    assert next_turn["question"] == "people"
+    assert turn("account").json()["conversation"]["question"] == "people"
+    clarified = turn("account").json()["conversation"]
+    assert clarified["question"] == "people"
+    assert "An estimate is fine" in clarified["reply"]["text"]
+    review = turn("unknown").json()["conversation"]
+    assert review["phase"] == "review"
+    assert review["question"] is None
+    assert "Incident type: unknown" in review["reply"]["text"]
+    assert "?" not in review["reply"]["text"]
+
+
+def test_review_correction_stores_crowd_and_city_and_resumes_questions(run):
+    turn, _, _ = run
+    turn("account", {**COMPLETE, "people": None})
+    for _ in range(3):
+        review = turn("account").json()["conversation"]
+    assert review["phase"] == "review"
+    correction = turn("correction", {"category": "crowd incident", "locality": "Chennai"},
+                      unknown=["category", "locality"]).json()["conversation"]
+    assert correction["fields"]["category"] == "crowd incident"
+    assert correction["fields"]["locality"] == "Chennai"
+    assert correction["fields"]["latitude"] is None
+    assert correction["question"] == "people"
 
 
 def test_summary_is_only_finalisation_and_corrections_repeat_review(client, auth, run):
@@ -96,6 +170,18 @@ def test_short_english_yes_retains_tamil_long_account_switches(run):
     assert follow["language"] == "ta" and calls.count("translate:ta") == 2
     switched = turn("correction", {"people": 5}, "en", "Actually five people were affected in total").json()["conversation"]
     assert switched["language"] == "en" and switched["phase"] == "review"
+
+
+def test_selected_hindi_switches_reply_in_existing_conversation(run):
+    turn, _, _ = run
+    initial = turn("account", COMPLETE).json()["conversation"]
+    assert initial["language"] == "en"
+    updated = turn("correction", {"needs": "police"}, language="hi", original="पुलिस भेजें",
+                   preferred_language="hi").json()["conversation"]
+    assert updated["id"] == initial["id"]
+    assert updated["messages"][0]["language"] == "en"
+    assert updated["messages"][-1]["language"] == "hi"
+    assert updated["fields"]["needs"] == "police"
 
 
 def test_human_request_visible_before_reply_translation_and_reads_stored_status(client, auth, conversation, run, monkeypatch):

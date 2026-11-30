@@ -7,10 +7,20 @@ PROTOCOLS = json.loads(Path(__file__).with_name("first_aid.json").read_text())
 QUESTIONS = {
     "danger": "Is anyone in immediate danger?",
     "locality": "Where did it happen? A nearby landmark is enough.",
+    "category": "What happened? For example, was it a flood, a road accident, or a crowd incident?",
     "people": "How many people are affected?",
     "children": "How many children are affected?",
     "injuries": "How many people are injured?",
     "needs": "What help is needed?",
+}
+CLARIFICATIONS = {
+    "danger": "Is anyone in danger right now? You can say yes, no, or I don’t know.",
+    "locality": "Can you name a nearby road, neighborhood, or landmark? You can say I don’t know.",
+    "category": "What kind of incident are you reporting? You can say I don’t know.",
+    "people": "About how many people are affected? An estimate is fine. You can say I don’t know.",
+    "children": "About how many children are affected? You can say zero or I don’t know.",
+    "injuries": "About how many people are injured? You can say zero or I don’t know.",
+    "needs": "What help should the simulated control room send? You can say I don’t know.",
 }
 LIMIT = 2
 INITIAL = "Tell me what happened and where. This is a fictional exercise."
@@ -50,7 +60,7 @@ def summary(fields):
 def update_facts(state, interpretation, intent):
     fields = state["fields"]
     changes = interpretation.facts.model_dump(exclude_none=True)
-    explicit_unknown = set(interpretation.unknown)
+    explicit_unknown = set(interpretation.unknown) - changes.keys()
     question = state["question"]
     if question and question not in changes:
         if intent == "unknown":
@@ -72,7 +82,7 @@ def update_facts(state, interpretation, intent):
     state["unknown"] = sorted((set(state["unknown"]) - changes.keys()) | explicit_unknown)
 
 
-def intake(state):
+def intake(state, revisit=False):
     state["question"] = None
     fields = state["fields"]
     state["phase"] = "intake"
@@ -89,14 +99,19 @@ def intake(state):
     for key in QUESTIONS:
         if fields.get(key) is None and key not in state["unknown"] and state["asked"].get(key, 0) < LIMIT:
             return ask(state, key)
+    for key, prompt in CLARIFICATIONS.items():
+        attempts = state["asked"].get(key, 0)
+        if (fields.get(key) is None and key not in state["unknown"]
+                and (attempts == LIMIT or (revisit and attempts == LIMIT + 1))):
+            return ask(state, key, prompt)
     state["phase"] = "review"
     return summary(fields)
 
 
-def ask(state, key):
+def ask(state, key, prompt=None):
     state["question"] = key
     state["asked"][key] = state["asked"].get(key, 0) + 1
-    return QUESTIONS[key]
+    return prompt or QUESTIONS[key]
 
 
 def handoff(state, suffix=None):
@@ -139,12 +154,19 @@ def status(report):
     return message
 
 
-def advance(state, interpretation, detected, original, report):
+def advance(state, interpretation, detected, original, report, preferred_language=None):
     intent = interpretation.intent
     phase = state["phase"]
-    # Status and playback commands do not consume a question or change language.
-    if not state["language"] or (phase not in ("aid_step", "aid_check") and intent in ("account", "correction")
-                                 and len(original.strip()) >= 24):
+    fact_changes = interpretation.facts.model_dump(exclude_none=True)
+    revised_report = phase == "review" and any(state["fields"].get(key) != value
+                                               for key, value in fact_changes.items())
+    outside_guidance = phase not in ("aid_step", "aid_check")
+    substantive = intent in ("account", "correction") or (
+        intent not in ("status", "repeat", "slower") and bool(fact_changes)
+    )
+    if preferred_language and outside_guidance:
+        state["language"] = preferred_language
+    elif not state["language"] or (outside_guidance and substantive and len(original.strip()) >= 24):
         state["language"] = detected
     if intent == "status":
         result = state["reply"]
@@ -159,6 +181,8 @@ def advance(state, interpretation, detected, original, report):
         result = dict(state["reply"] or {"english": INITIAL})
         if phase == "aid_step" and state["step"] is not None:
             result = step(state)
+        elif preferred_language and "english" in result:
+            result.pop("text", None)
         return {**result, "speed": 0.8 if intent == "slower" else 1}
     if state["submitted"]:
         if intent == "human":
@@ -170,7 +194,6 @@ def advance(state, interpretation, detected, original, report):
         update_facts(state, interpretation, intent)
     if intent == "human":
         return handoff(state)
-    fact_changes = interpretation.facts.model_dump(exclude_none=True)
     if phase in ("aid_step", "aid_check"):
         new_topic = state["fields"].get("injury_type")
         if new_topic != old_topic:
@@ -210,7 +233,7 @@ def advance(state, interpretation, detected, original, report):
         return f"Exercise report {state['case_id']} confirmed. You can ask for the stored case status."
     if phase == "account" and intent not in ("account", "correction"):
         return INITIAL
-    return intake(state)
+    return intake(state, revisit=revised_report)
 
 
 def account(pending, interpretation):

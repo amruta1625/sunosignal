@@ -9,6 +9,7 @@ const wave = [10, 22, 34, 15, 46, 68, 31, 56, 90, 65, 38, 108, 148, 81, 60, 129,
 
 export default function Citizen({ services, onExpired }) {
   const [consent, setConsent] = useState(false)
+  const [recordingLanguage, setRecordingLanguage] = useState('')
   const consentGranted = useRef(false)
   const [conversation, setConversation] = useState(null)
   const [caseData, setCaseData] = useState(null)
@@ -64,10 +65,10 @@ export default function Citizen({ services, onExpired }) {
     return () => { cancelled = true; clearInterval(timer) }
   }, [caseId, conversation?.messages.length])
 
-  async function speak(cid, index) {
+  async function speak(cid, reply) {
     setPlayError('')
     try {
-      await playReply(cid, index)
+      await playReply(cid, reply.index, services?.browser_speech ? reply : null)
     } catch (problem) {
       if (mounted.current) setPlayError('Playback failed. The reply is saved below and can be played again.')
       if (problem.status === 401) onExpired()
@@ -95,13 +96,16 @@ export default function Citizen({ services, onExpired }) {
       }
       const result = await api(`/conversations/${cid}/turns/${turn.id}`, {
         method: 'POST', body: turn.wav, signal: request.signal,
-        headers: { 'Content-Type': 'audio/wav' },
+        headers: {
+          'Content-Type': 'audio/wav',
+          ...(turn.language ? { 'X-Recording-Language': turn.language } : {}),
+        },
       })
       if (!mounted.current) return
       setConversation(result.conversation)
       setRetry(null)
       setBusy(false)
-      void speak(cid, result.reply.index)
+      void speak(cid, result.conversation.messages[result.reply.index])
     } catch (problem) {
       if (!mounted.current || problem.name === 'AbortError') return
       if ([0, 409, 429, 502, 503].includes(problem.status)) {
@@ -157,17 +161,37 @@ export default function Citizen({ services, onExpired }) {
           <strong>Voice setup required</strong><span>Configure recognition, AI and speech on the server to enable recording. The Control room is available with fictional reports.</span>
         </div></div>}
 
+        {services?.browser_speech && <label>
+          <span>Recording language</span>
+          <select value={recordingLanguage} disabled={busy || !!retry}
+            onChange={event => setRecordingLanguage(event.target.value)}>
+            <option value="">Detect automatically</option>
+            <option value="te">Telugu (తెలుగు)</option>
+            <option value="en">English</option>
+            <option value="hi">Hindi (हिन्दी)</option>
+            <option value="ta">Tamil (தமிழ்)</option>
+            <option value="bn">Bengali (বাংলা)</option>
+            <option value="ne">Nepali (नेपाली)</option>
+            <option value="ml">Malayalam (മലയാളം)</option>
+            <option value="kn">Kannada (ಕನ್ನಡ)</option>
+            <option value="mr">Marathi (मराठी)</option>
+            <option value="gu">Gujarati (ગુજરાતી)</option>
+            <option value="as">Assamese (অসমীয়া)</option>
+          </select>
+        </label>}
         <VoiceInput disabled={!ready || !consent || !!retry || busy || restoring}
           reason={restoring ? 'Restoring conversation…' : retry ? 'Retry the saved recording below'
             : busy ? 'Processing recording…' : !ready ? 'Recording unavailable' : 'Agree to audio processing to begin'}
           clearError={() => setError('')} onError={setError}
-          onRecording={wav => submit({ id: crypto.randomUUID(), wav })} />
+          onRecording={wav => submit({ id: crypto.randomUUID(), wav, language: recordingLanguage })} />
 
         <label className="consent"><input type="checkbox" checked={consent} onChange={event => {
           consentGranted.current = event.target.checked
           setConsent(event.target.checked)
         }} disabled={busy} />
-          <span>I agree to send exercise audio to Wispr for recognition and the transcript to OpenAI for interpretation and spoken replies.</span></label>
+          <span>{services?.browser_speech
+            ? 'I agree to send exercise audio and transcripts to Groq for transcription and interpretation. My browser reads the replies aloud.'
+            : 'I agree to send exercise audio to Wispr or OpenAI for recognition and the transcript to OpenAI for interpretation and spoken replies.'}</span></label>
         {error && <p className="error" role="alert">{error}</p>}
         {retry && <button className="button" disabled={busy || !consent || !ready}
           onClick={() => { unlockPlayback(); void submit(retry) }}><RotateCcw size={16} /> Retry saved recording</button>}
@@ -175,7 +199,7 @@ export default function Citizen({ services, onExpired }) {
 
         {latest && <section className="conversation" aria-label="Conversation transcript">
           <div className="section-top"><div className="eyebrow">Latest reply</div>
-            <button className="button ghost compact" onClick={() => { unlockPlayback(); void speak(conversation.id, latest.index) }}>
+            <button className="button ghost compact" onClick={() => { unlockPlayback(); void speak(conversation.id, latest) }}>
               <Volume2 size={16} /> Play reply
             </button>
           </div>
@@ -196,7 +220,7 @@ export default function Citizen({ services, onExpired }) {
           {caseData?.team && <span>{caseData.team}</span>}
           {caseData?.human_requested && <span>{caseData.human_acknowledged ? 'Simulated operator acknowledged' : 'Simulated human assistance pending'}</span>}
         </div>}
-        {conversation?.submitted && <button className="button ghost" onClick={newConversation} disabled={busy}>Start a new conversation</button>}
+        {!!conversation?.messages.length && <button className="button ghost" onClick={newConversation} disabled={busy || !!retry}>Start a new conversation</button>}
       </section>
     </main>
   )

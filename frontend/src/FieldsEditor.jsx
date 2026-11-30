@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 const panels = [
-  ['category', 'Incident type', ['flood', 'road blockage', 'power outage', 'fire', 'medical', 'other']],
+  ['category', 'Incident type', ['flood', 'road blockage', 'power outage', 'fire', 'medical', 'crowd incident', 'other']],
   ['locality', 'Locality', 'text'], ['people', 'People affected', 'number'],
   ['children', 'Children', 'number'], ['injuries', 'Injuries', 'number'],
   ['danger', 'Immediate danger', ['Yes', 'No']], ['needs', 'Requested help', 'text'],

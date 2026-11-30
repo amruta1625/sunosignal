@@ -51,7 +51,7 @@ def mocked_voice(monkeypatch):
     calls = []
     monkeypatch.setattr(providers, "keys", lambda: dict.fromkeys(("recognition", "ai", "speech"), True))
 
-    def transcribe(raw):
+    def transcribe(raw, language=None):
         calls.append("recognition")
         return queue[0][0]
 

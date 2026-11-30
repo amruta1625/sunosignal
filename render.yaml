@@ -11,9 +11,7 @@ services:
         fromDatabase:
           name: sunosignal-db
           property: connectionString
-      - key: WISPR_API_KEY
-        sync: false
-      - key: OPENAI_API_KEY
+      - key: GROQ_API_KEY
         sync: false
       - key: OPENAI_MODEL
         value: gpt-4o-mini

@@ -1,25 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Square } from 'lucide-react'
 import { stopPlayback, unlockPlayback } from './playback'
+import captureModule from './microphone-processor.js?url&no-inline'
 
 const RATE = 16000
 const MAX_SECONDS = 85
 const MIN_RMS = 0.005
-
-export async function encodeWav(blob) {
-  const Decoder = window.AudioContext || window.webkitAudioContext
-  const context = new Decoder()
-  let decoded
-  try {
-    decoded = await context.decodeAudioData(await blob.arrayBuffer())
-  } finally {
-    await context.close()
+async function encodeWav(chunks, sampleRate) {
+  const frames = chunks.reduce((total, chunk) => total + chunk.length, 0)
+  const duration = frames / sampleRate
+  if (duration < 0.3) throw new Error('Record for at least 0.3 seconds.')
+  if (duration > 90) throw new Error('The recording exceeded 90 seconds.')
+  const OfflineAudio = window.OfflineAudioContext || window.webkitOfflineAudioContext
+  const offline = new OfflineAudio(1, Math.ceil(duration * RATE), RATE)
+  const audio = offline.createBuffer(1, frames, sampleRate)
+  const input = audio.getChannelData(0)
+  let offset = 0
+  for (const chunk of chunks) {
+    input.set(chunk, offset)
+    offset += chunk.length
   }
-  if (decoded.duration < 0.3) throw new Error('Record for at least 0.3 seconds.')
-  if (decoded.duration > 90) throw new Error('The recording exceeded 90 seconds.')
-  const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * RATE), RATE)
   const source = offline.createBufferSource()
-  source.buffer = decoded
+  source.buffer = audio
   source.connect(offline.destination)
   source.start()
   const samples = (await offline.startRendering()).getChannelData(0)
@@ -48,8 +50,13 @@ export async function encodeWav(blob) {
   return new Blob([buffer], { type: 'audio/wav' })
 }
 
-function release(stream) {
-  stream?.getTracks().forEach(track => track.stop())
+function release(capture) {
+  clearInterval(capture.timer)
+  capture.node?.port.close()
+  capture.stream?.getTracks().forEach(track => track.stop())
+  if (capture.context && capture.context.state !== 'closed') {
+    capture.context.close().catch(() => {})
+  }
 }
 
 export default function VoiceInput({ disabled, reason, onRecording, clearError, onError }) {
@@ -64,74 +71,62 @@ export default function VoiceInput({ disabled, reason, onRecording, clearError, 
       mounted.current = false
       const capture = current.current
       current.current = null
-      if (capture) {
-        clearInterval(capture.timer)
-        if (capture.recorder?.state === 'recording') capture.recorder.stop()
-        release(capture.stream)
-      }
+      if (capture) release(capture)
     }
   }, [])
 
-  function stop(capture) {
-    if (capture.recorder?.state === 'recording') {
-      setState('processing')
-      clearInterval(capture.timer)
-      capture.recorder.stop()
-      release(capture.stream)
+  async function stop(capture) {
+    capture.recording = false
+    setState('processing')
+    release(capture)
+    try {
+      const wav = await encodeWav(capture.chunks, capture.context.sampleRate)
+      if (current.current === capture) await onRecording(wav)
+    } catch (error) {
+      if (current.current === capture) onError(error.message)
+    } finally {
+      if (current.current === capture) {
+        current.current = null
+        setState('idle')
+      }
     }
   }
 
   async function start() {
-    if (current.current?.recorder?.state === 'recording') {
-      stop(current.current)
+    if (current.current?.recording) {
+      await stop(current.current)
       return
     }
     if (disabled || current.current) return
     stopPlayback()
     unlockPlayback()
     clearError()
-    const capture = {}
+    const capture = { chunks: [] }
     current.current = capture
     setState('permission')
     try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      const Audio = window.AudioContext || window.webkitAudioContext
+      if (!navigator.mediaDevices?.getUserMedia || !Audio || !window.AudioWorkletNode) {
         throw new Error('Microphone recording requires a supported browser and HTTPS or localhost.')
       }
+      capture.context = new Audio()
+      const ready = capture.context.resume()
+      ready.catch(() => {})
       capture.stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       })
       if (current.current !== capture || !mounted.current) {
-        release(capture.stream)
+        release(capture)
         return
       }
-      const recorder = new MediaRecorder(capture.stream)
-      capture.recorder = recorder
-      const chunks = []
-      recorder.ondataavailable = ({ data }) => { if (data.size) chunks.push(data) }
-      recorder.onerror = () => {
-        if (current.current !== capture) return
-        stop(capture)
-        current.current = null
-        setState('idle')
-        onError('The browser could not record this audio. Try the microphone again.')
-      }
-      recorder.onstop = async () => {
-        release(capture.stream)
-        clearInterval(capture.timer)
-        if (current.current !== capture) return
-        try {
-          const wav = await encodeWav(new Blob(chunks, { type: recorder.mimeType }))
-          if (current.current === capture) await onRecording(wav)
-        } catch (error) {
-          if (current.current === capture) onError(error.name === 'EncodingError' ? 'The recording could not be decoded.' : error.message)
-        } finally {
-          if (current.current === capture) {
-            current.current = null
-            setState('idle')
-          }
-        }
-      }
-      recorder.start()
+      await ready
+      await capture.context.audioWorklet.addModule(captureModule)
+      if (current.current !== capture) return
+      const source = capture.context.createMediaStreamSource(capture.stream)
+      capture.node = new AudioWorkletNode(capture.context, 'microphone-processor')
+      capture.node.port.onmessage = ({ data }) => capture.chunks.push(data)
+      source.connect(capture.node).connect(capture.context.destination)
+      capture.recording = true
       const started = performance.now()
       capture.timer = setInterval(() => {
         const seconds = Math.floor((performance.now() - started) / 1000)
@@ -141,7 +136,7 @@ export default function VoiceInput({ disabled, reason, onRecording, clearError, 
       setElapsed(0)
       setState('recording')
     } catch (error) {
-      release(capture.stream)
+      release(capture)
       if (current.current !== capture) return
       current.current = null
       setState('idle')

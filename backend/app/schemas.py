@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Count = Annotated[int, Field(ge=0, le=100000)]
-Category = Literal["flood", "road blockage", "power outage", "fire", "medical", "other"]
+Category = Literal["flood", "road blockage", "power outage", "fire", "medical", "crowd incident", "other"]
 Road = Literal["school_link", "north_access", "market_link", "south_access"]
 RoadState = Literal["blocked", "clear", "uncertain"]
 Intent = Literal["account", "yes", "no", "unknown", "human", "first_aid", "repeat", "slower",

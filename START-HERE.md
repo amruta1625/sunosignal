@@ -10,7 +10,7 @@ From this folder, with Docker and Docker Compose installed:
 cp .env.example .env
 ```
 
-Set `POSTGRES_PASSWORD` in `.env` to a long random alphanumeric value. The control room works with blank provider keys. To enable the microphone, set `WISPR_API_KEY` and `OPENAI_API_KEY` in the same file. `TTS_API_KEY` is optional.
+Set `POSTGRES_PASSWORD` in `.env` to a long random alphanumeric value. The control room works with blank provider keys. To enable the microphone with Groq, set `GROQ_API_KEY` in the same file. With Groq unset, use `OPENAI_API_KEY`. Set `WISPR_API_KEY` to use Wispr instead of OpenAI for transcription. `TTS_API_KEY` is optional.
 
 ```sh
 docker compose up --build -d --wait

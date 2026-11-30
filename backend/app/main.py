@@ -299,7 +299,8 @@ def prepare_turn(session, wid, record, previous, pending):
     row = get(session, db.Report, wid, state["case_id"]) if state["case_id"] else None
     if not state["case_id"] and interpretation.intent in ("account", "correction", "human", "first_aid"):
         state["case_id"] = "SS-" + uuid4().hex[:12].upper()
-    result = voice.advance(state, interpretation, pending["language"], pending["text"], row.data if row else None)
+    result = voice.advance(state, interpretation, pending["language"], pending["text"],
+                           row.data if row else None, preferred_language=pending.get("preferred_language"))
     reply = {"english": result} if isinstance(result, str) else dict(result)
 
     if "text" not in reply and state["language"] != "en":
@@ -316,7 +317,7 @@ def prepare_turn(session, wid, record, previous, pending):
     return state, interpretation, reply
 
 
-def process_turn(wid, cid, rid, audio):
+def process_turn(wid, cid, rid, audio, language=None):
     with workspace_lock(wid), db.Session() as session:
         validate_workspace(session, wid)
         record = get(session, db.Conversation, wid, cid)
@@ -335,7 +336,10 @@ def process_turn(wid, cid, rid, audio):
                 raise HTTPException(503, "Voice services are not fully configured.")
             providers.validate_wav(audio)
             budget(session, wid)
-            pending = {"id": rid, **providers.transcribe(audio)}
+            recognized = providers.transcribe(audio, language) if language else providers.transcribe(audio)
+            pending = {"id": rid, **recognized}
+            if language and language == recognized["language"]:
+                pending["preferred_language"] = language
             previous["pending"] = pending
             record.data = deepcopy(previous)
             session.commit()
@@ -370,7 +374,10 @@ async def turn(cid: UUID, rid: UUID, request: Request, wid=Depends(auth)):
         if len(raw) + len(chunk) > providers.MAX_AUDIO:
             raise HTTPException(413, "The recording exceeds the upload limit.")
         raw.extend(chunk)
-    return await run_in_threadpool(process_turn, wid, cid, str(rid), bytes(raw))
+    language = request.headers.get("X-Recording-Language")
+    if language is not None and language not in providers.ISO_CODES:
+        raise HTTPException(422, "Choose a valid recording language.")
+    return await run_in_threadpool(process_turn, wid, cid, str(rid), bytes(raw), language)
 
 
 @app.get("/api/conversations/{cid}/speech/{index}")
