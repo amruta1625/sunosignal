@@ -73,7 +73,7 @@ See [voice-demo.md](docs/voice-demo.md) for suggested rehearsal dialogue.
 
 ## Host with the Render Blueprint
 
-The repository root contains `render.yaml` for one paid Docker web service and a managed PostgreSQL 16 instance in Singapore. Review the selected plans, current region availability, storage, and charges before applying it. The paid defaults are intended to avoid free service sleep and database expiry. [Render Blueprint reference](https://render.com/docs/blueprint-spec) · [Render pricing](https://render.com/pricing)
+The repository root contains `render.yaml` for a free Docker web service and a free managed PostgreSQL 16 instance in Singapore. The web service sleeps after 15 minutes of inactivity, and the free database expires after 30 days. Open the HTTPS app before a live demo to allow it to wake up. [Render Blueprint reference](https://render.com/docs/blueprint-spec) · [Render free tier limits](https://render.com/docs/free)
 
 1. Create a personal GitHub repository. Put the **contents** of this project at its root so `render.yaml` and `Dockerfile` are at the top level. Commit the lockfile and source. Verify `.env` is ignored and exclude databases, dependency directories and test outputs.
 2. In Render, choose **New > Blueprint**, connect your repository, and review the plan and database changes. Supply `GROQ_API_KEY` in Render’s environment settings. For OpenAI mode, leave Groq empty and add `OPENAI_API_KEY` manually. To use a separate speech key, add `TTS_API_KEY` to the web service environment there.

@@ -3,7 +3,7 @@ services:
     name: sunosignal
     runtime: docker
     region: singapore
-    plan: starter
+    plan: free
     numInstances: 1
     healthCheckPath: /api/health
     envVars:
@@ -24,6 +24,6 @@ databases:
     databaseName: sunosignal
     user: sunosignal
     region: singapore
-    plan: basic-256mb
+    plan: free
     postgresMajorVersion: "16"
     ipAllowList: []
