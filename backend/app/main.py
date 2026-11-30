@@ -19,6 +19,7 @@ from .schemas import Interpretation, LinkUpdate, ReportUpdate, RoadUpdate
 LOCKS = [threading.RLock() for _ in range(64)]
 LIMIT_LOCK = threading.Lock()
 LIMITS = {"workspace": (30, 300), "provider": (120, 300)}
+CONVERSATION_LIMIT = int(os.getenv("SUNOSIGNAL_CONVERSATION_LIMIT", "12"))
 EVENTS = {label: deque() for label in LIMITS}
 
 
@@ -247,8 +248,8 @@ def link(change: LinkUpdate, wid=Depends(auth)):
 def create_conversation(wid=Depends(auth)):
     with workspace_lock(wid), db.Session.begin() as session:
         validate_workspace(session, wid)
-        if session.query(db.Conversation).filter_by(workspace=wid).count() >= 12:
-            raise HTTPException(429, "This exercise allows up to 12 conversations.")
+        if session.query(db.Conversation).filter_by(workspace=wid).count() >= CONVERSATION_LIMIT:
+            raise HTTPException(429, f"This exercise allows up to {CONVERSATION_LIMIT} conversations.")
         cid = str(uuid4())
         data = voice.create(cid)
         session.add(db.Conversation(workspace=wid, id=cid, data=data))
