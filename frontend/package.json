@@ -1,0 +1,9 @@
+{
+  "name": "sunosignal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"dev":"vite","build":"vite build","test":"playwright test","capture":"node scripts/capture.mjs"},
+  "dependencies": {"react":"19.1.1","react-dom":"19.1.1","leaflet":"1.9.4","lucide-react":"0.468.0","@fontsource-variable/manrope":"5.2.7","@fontsource-variable/dm-sans":"5.2.8"},
+  "devDependencies": {"vite":"6.3.6","@vitejs/plugin-react":"4.7.0","@playwright/test":"1.58.2"}
+}
