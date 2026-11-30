@@ -296,6 +296,12 @@ def prepare_turn(session, wid, record, previous, pending):
 
     budget(session, wid)
     interpretation = providers.interpret(pending, state)
+    question = state["question"]
+    answers_question = question and getattr(interpretation.facts, question, None) is not None
+    initial_facts = state["phase"] == "account" and interpretation.facts.model_dump(exclude_none=True)
+    if ((interpretation.intent == "status" and answers_question)
+            or (initial_facts and interpretation.intent not in ("account", "correction", "first_aid", "human"))):
+        interpretation = interpretation.model_copy(update={"intent": "account"})
     row = get(session, db.Report, wid, state["case_id"]) if state["case_id"] else None
     if not state["case_id"] and interpretation.intent in ("account", "correction", "human", "first_aid"):
         state["case_id"] = "SS-" + uuid4().hex[:12].upper()

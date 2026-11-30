@@ -8,7 +8,7 @@ QUESTIONS = {
     "danger": "Is anyone in immediate danger?",
     "locality": "Where did it happen? A nearby landmark is enough.",
     "category": "What happened? For example, was it a flood, a road accident, or a crowd incident?",
-    "people": "How many people are affected?",
+    "people": "How many people are affected in total, including children?",
     "children": "How many children are affected?",
     "injuries": "How many people are injured?",
     "needs": "What help is needed?",

@@ -103,6 +103,17 @@ def test_invalid_structured_evidence_is_rejected(monkeypatch):
         providers.interpret({"text": "flood", "language": "en"}, voice.create("case"))
 
 
+def test_answer_to_active_count_question_is_saved_even_if_labeled_status(run):
+    turn, _, _ = run
+    first = turn("account", {**COMPLETE, "people": None}).json()["conversation"]
+    assert first["question"] == "people"
+    result = turn("status", {"people": 8}, language="te",
+                  original="మొత్తం ఎనిమిది మంది ప్రభావితులయ్యారు").json()
+    assert result["conversation"]["fields"]["people"] == 8
+    assert result["conversation"]["phase"] == "review"
+    assert result["conversation"]["messages"][-2]["intent"] == "account"
+
+
 def test_danger_asked_before_aid_and_unknown_retained(client, auth, run):
     turn, _, _ = run
     first = turn("account", {**COMPLETE, "danger": None, "injuries": 2}).json()["conversation"]

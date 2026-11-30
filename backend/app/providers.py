@@ -89,7 +89,7 @@ def transcribe(audio, language=None):
         if language:
             data["language"] = language
         if groq_key and language == "te":
-            data["prompt"] = "ఆంధ్రప్రదేశ్ మరియు తెలంగాణలోని ప్రదేశాల పేర్లు: హైదరాబాద్, వరంగల్, ఖమ్మం, విజయవాడ."
+            data["prompt"] = "ప్రదేశాలు: చెన్నై, హైదరాబాద్, వరంగల్, ఖమ్మం, విజయవాడ. పదాలు: వరదలు, పిల్లలు, పెద్దలు, ప్రభావితులు."
         try:
             response = httpx.post(
                 f"{base_url}/audio/transcriptions",
@@ -127,7 +127,7 @@ def transcribe(audio, language=None):
 def chat(system, value):
     groq_key = os.getenv("GROQ_API_KEY")
     base_url = GROQ_URL if groq_key else OPENAI_URL
-    model = "openai/gpt-oss-20b" if groq_key else (os.getenv("OPENAI_MODEL") or "gpt-4o-mini")
+    model = "openai/gpt-oss-120b" if groq_key else (os.getenv("OPENAI_MODEL") or "gpt-4o-mini")
     response = post(f"{base_url}/chat/completions", groq_key or os.getenv("OPENAI_API_KEY"), {
         "model": model,
         "messages": [{"role": "system", "content": system},
@@ -158,9 +158,15 @@ def interpret(pending, state):
           "outside the exercise map. For example, if a caller reports a crowd in Chennai, return "
           "category crowd incident and locality Chennai. Do not require a mapped exercise location. "
           "Preserve a clearly stated locality even if the caller says only the place name. "
-          "Render the Telugu place name ఖమ్మం as Khammam. If speech is too unclear to identify the place, "
+          "Render the Telugu place names ఖమ్మం and చెన్నై as Khammam and Chennai. If speech is too unclear to identify the place, "
           "leave locality unset so the app can ask again. "
           "The last prompt's unknown values are not caller evidence. Preserve commands and intent. "
+          "Use status only for a request to check an existing report or its response team. "
+          "A statement about how many people are affected or in danger is an account, even if it starts with yes. "
+          "Use the active question to resolve a bare number. For example, for people, "
+          "మొత్తం ఎనిమిది మంది ప్రభావితులయ్యారు means account with people 8. "
+          "If the caller clearly gives an exhaustive breakdown, such as five children and three adults affected, "
+          "record people 8 and children 5. Keep the total unset for partial or unclear breakdowns. "
           "During an aid scenario check use yes only for explicit confirmation of the whole check, or "
           "a clear bare yes. Classify changed or unsafe injury conditions as account/correction, "
           "including embedded object, heavy uncontrolled bleeding, electrical, chemical or large "
