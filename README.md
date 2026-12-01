@@ -1,5 +1,7 @@
 # SunoSignal
 
+## [▶ Watch the SunoSignal demo on YouTube](https://youtu.be/zpZ7d4wiOus)
+
 SunoSignal is a voice-only prototype for an India disaster-assistance exercise. A caller records a fictional account, answers spoken questions, and confirms a read-back. The control room reviews original accounts and translations, records simulated case updates, links related reports, and sees potential disruption to two exercise routes to fictional Lotus Hospital.
 
 Start with [START-HERE.md](START-HERE.md). No live emergency service, hospital or clinician participates. The first-aid examples are unapproved demonstration scripts. No clinical or translation sign-off was obtained.

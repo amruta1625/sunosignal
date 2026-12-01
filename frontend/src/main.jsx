@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AudioLines, BookOpen, CircleAlert, Radio, RotateCcw, Share2, ShieldCheck, Trash2, X } from 'lucide-react'
+import { AudioLines, BookOpen, CircleAlert, Play, Radio, RotateCcw, Share2, ShieldCheck, Trash2, X } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/manrope'
 import '@fontsource-variable/dm-sans'
@@ -7,6 +7,8 @@ import Citizen from './Citizen'
 import Dashboard from './Dashboard'
 import { api, clearWorkspace, conversationKey, workspace } from './api'
 import './style.css'
+
+const DEMO_VIDEO_ID = 'zpZ7d4wiOus'
 
 function Service({ label, configured }) {
   return <span className="service"><i className={configured ? 'configured' : ''} />
@@ -97,6 +99,7 @@ function App() {
           <a href="#control-room" aria-current={page === 'dashboard' ? 'page' : undefined}><Radio size={16} /> Control room</a>
         </nav>
         <div className="header-actions">
+          <button className="button ghost" onClick={() => setDialog('video')}><Play size={16} /> Watch demo</button>
           <button className="button ghost" onClick={() => setDialog('guide')}><BookOpen size={16} /> Demo guide</button>
           <button className="button dark" onClick={share}><Share2 size={16} /> Share demo</button>
         </div>
@@ -120,11 +123,19 @@ function App() {
         <button className="footer-button" disabled={!ready} onClick={() => setDialog('delete')}><Trash2 size={15} /> Delete my data</button></div>
     </div></footer>
 
-    <dialog ref={modal} onClose={() => setDialog(null)} onCancel={event => { if (deleting) event.preventDefault() }}>
-      <div className="section-top"><h2>{dialog === 'guide' ? 'Demo guide' : dialog === 'share' ? 'Share demo'
+    <dialog ref={modal} className={dialog === 'video' ? 'video-dialog' : undefined}
+      aria-labelledby="dialog-title" onClose={() => setDialog(null)}
+      onCancel={event => { if (deleting) event.preventDefault() }}>
+      <div className="section-top"><h2 id="dialog-title">{dialog === 'video' ? 'Watch the SunoSignal demo'
+        : dialog === 'guide' ? 'Demo guide' : dialog === 'share' ? 'Share demo'
         : dialog === 'reset' ? 'Reset this exercise?' : 'Delete this workspace?'}</h2>
       <button className="icon-button" aria-label="Close dialog" disabled={deleting} onClick={() => setDialog(null)}><X size={20} /></button></div>
-      {dialog === 'guide' ? <>
+      {dialog === 'video' ? <>
+        <a className="video-preview" href={`https://youtu.be/${DEMO_VIDEO_ID}`} target="_blank" rel="noopener noreferrer">
+          <img src={`https://i.ytimg.com/vi/${DEMO_VIDEO_ID}/hqdefault.jpg`} alt="" />
+          <span><Play size={24} aria-hidden="true" /> Watch on YouTube</span>
+        </a>
+      </> : dialog === 'guide' ? <>
         <p><strong>Community.</strong> Agree to audio processing, record a fictional report and answer each spoken question. At the final review, say yes to confirm or say what needs correcting. Ask for status to hear the stored case update.</p>
         <p><strong>Control room.</strong> Review original accounts, compare related reports, record exercise road conditions and assign a simulated team.</p>
         <div className="notice"><CircleAlert size={18} /><div><strong>Fictional exercise only</strong><span>Use invented details. Operator responses are simulated. First-aid scripts have no clinical or translation sign-off.</span></div></div>

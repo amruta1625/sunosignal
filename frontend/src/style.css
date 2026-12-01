@@ -109,6 +109,11 @@ nav a[aria-current], nav a:hover { background: var(--pale); color: var(--forest)
 .footer-button:hover:not(:disabled), .icon-button:hover, .case-link:hover { background: var(--pale); }
 dialog { border: 1px solid var(--line); border-radius: 20px; padding: 26px; width: min(520px, calc(100% - 32px)); color: var(--forest); }
 dialog::backdrop { background: #142e28a8; }
+.video-dialog { width: min(800px, calc(100% - 32px)); }
+.video-preview { display: grid; place-items: center; position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: var(--forest); margin-top: 12px; text-decoration: none; }
+.video-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.video-preview span { position: relative; display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-radius: 8px; background: var(--forest); color: white; font-weight: 700; }
+.video-preview:hover span, .video-preview:focus-visible span { text-decoration: underline; }
 .dashboard { padding-block: 32px 40px; }
 .dashboard-heading h1 { font-size: clamp(2.5rem, 5vw, 4rem); line-height: 1.1; margin-top: 7px; }
 .dashboard-heading p { color: var(--quiet); }
